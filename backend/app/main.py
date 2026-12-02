@@ -232,3 +232,5 @@ from . import academic_management
 from . import report_cards
 
 from . import backups
+
+from . import analytics_v2
