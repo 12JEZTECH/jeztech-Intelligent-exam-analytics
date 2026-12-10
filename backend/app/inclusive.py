@@ -156,3 +156,18 @@ def mark(x:Mark,d:Session=Depends(dbdep),u=Depends(staff)):
 def report(learner_id:str,year:int,d:Session=Depends(dbdep),u=Depends(staff)):
  learner(d,u,learner_id)
  return {"learner_id":learner_id,"year":year,"marks":[r.payload for r in records(d,u,"inclusive_mark") if r.payload["learner_id"]==learner_id and r.payload["year"]==year],"goals":[r.payload for r in records(d,u,"sne_goal") if r.payload["learner_id"]==learner_id],"competitive_rank":None}
+
+@app.get("/api/v1/inclusive/assessment-register")
+def assessment_register(exam_id:str,subject:str,class_id:str,year:int,d:Session=Depends(dbdep),u=Depends(staff)):
+ roster_rows=roster(class_id,subject,year,d,u)
+ marks={r.payload["learner_id"]:r.payload for r in records(d,u,"inclusive_mark") if r.payload["exam_id"]==exam_id and r.payload["subject"]==subject and r.payload["year"]==year}
+ return [{"learner":x,"assessment":marks.get(x["id"])} for x in roster_rows]
+@app.get("/api/v1/inclusive/profiles/{learner_id}")
+def get_profile(learner_id:str,d:Session=Depends(dbdep),u=Depends(staff)):
+ learner(d,u,learner_id)
+ r=records(d,u,"sne_profile").filter_by(key=learner_id).first()
+ return r.payload if r else None
+@app.get("/api/v1/inclusive/capacity-report")
+def capacity_report(year:int,d:Session=Depends(dbdep),u=Depends(staff)):
+ active=[r.payload for r in records(d,u,"senior_alloc") if r.payload["year"]==year and r.payload["status"]=="APPROVED"]
+ return [{"class_id":r.key,"capacity":r.payload["capacity"],"allocated":sum(a["class_id"]==r.key for a in active),"remaining":max(0,r.payload["capacity"]-sum(a["class_id"]==r.key for a in active))} for r in records(d,u,"senior_capacity")]
