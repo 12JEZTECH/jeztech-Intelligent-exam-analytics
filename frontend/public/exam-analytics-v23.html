@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DEMO — Jeztech School System v23.0 · Fully Functional</title>
+<title>DEMO — JEZTECH Exam Analytics v23.0 · Demonstration workspace</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -105,6 +105,40 @@ button, select, input, textarea { transition: all 0.15s ease; }
 .level-card.selected { border-color: #16a34a; background: #f0fdf4; box-shadow: 0 4px 12px rgba(22,163,74,0.2); }
 @media (max-width: 768px) { .marks-input { width: 60px; font-size: 12px; padding: 4px; } }
 </style>
+<style id="jeztech-ui-refresh">
+:root{--j-navy:#10243e;--j-teal:#087f72;--j-bg:#f3f6fa;--j-border:#dce5ee}
+body{background:var(--j-bg);font-size:14px}
+#appContainer>header{background:var(--j-navy);box-shadow:0 2px 12px #10243e22}
+#sidebar{background:#142c47;border-color:#29445e;width:264px}
+#sidebarNav{padding:16px 10px}
+#sidebarNav nav button{min-height:42px;border-radius:8px;padding:10px 12px;font-size:13px;text-align:left;gap:5px}
+#sidebarNav .sidebar-section-header{padding:12px 10px;font-size:11px;letter-spacing:.08em}
+#sidebarNav .sidebar-item-active{background:#087f72;border-left:0;box-shadow:0 3px 9px #0002}
+#sidebarNav nav button:hover{background:#ffffff14}
+#appContainer main{background:var(--j-bg);min-width:0}
+#appContainer main h1,#appContainer main h2{letter-spacing:-.035em;color:#10243e}
+#appContainer main .bg-white{border-color:var(--j-border)}
+#appContainer main .rounded-xl,#appContainer main .rounded-2xl{border-radius:14px}
+.stat-card{border:1px solid var(--j-border);border-top:3px solid var(--j-teal);box-shadow:0 3px 12px #10243e08;background:white}
+.table-scroll{border-radius:10px;max-width:100%}
+table{border-collapse:separate;border-spacing:0}
+thead th{background:#edf2f7;color:#334155}
+td,th{padding-top:10px;padding-bottom:10px}
+tbody tr:hover{background:#f0f7f7}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #0d9488;outline-offset:2px}
+input,select,textarea{max-width:100%}
+#loginScreen{background:radial-gradient(ellipse at 15% 20%,#155e75,transparent 55%),linear-gradient(135deg,#10243e,#091728)}
+#loginScreen>div{max-width:480px;border-radius:22px}
+#loginForm>div{margin-bottom:14px}
+#loginPassword{padding-right:40px}
+#loginScreen input,#loginScreen select{min-height:44px;font-size:16px}
+#loginScreen>div>div:first-child{background:linear-gradient(125deg,#10243e,#087f72)}
+#j-desktop-toggle{display:none}
+@media(min-width:768px){#j-desktop-toggle{display:inline-flex}#appContainer.j-nav-closed #sidebar{display:none!important}}
+@media(max-width:767px){#appContainer main{padding:14px}#sidebar{max-width:86vw}#loginScreen{align-items:flex-start}#loginScreen>div{margin:8px auto}#appContainer main input:not(.marks-input),#appContainer main select{font-size:16px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+@media print{#j-desktop-toggle{display:none!important}#appContainer main{background:white}}
+</style>
 </head>
 <body class="bg-slate-50 font-sans text-slate-800 antialiased min-h-screen flex flex-col">
 
@@ -113,8 +147,8 @@ button, select, input, textarea { transition: all 0.15s ease; }
 <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden my-8">
 <div class="bg-gradient-to-r from-jez-500 to-jez-700 p-6 text-center text-white">
 <div class="w-16 h-16 bg-white/20 backdrop-blur rounded-2xl flex items-center justify-center mx-auto mb-3 border border-white/30"><i class="fa-solid fa-chart-line text-3xl"></i></div>
-<h1 class="text-2xl font-black tracking-tight">Jeztech School System</h1>
-<p class="text-xs text-blue-200 mt-1">v23.0 · Fully Functional</p>
+<h1 class="text-2xl font-black tracking-tight">JEZTECH Exam Analytics</h1>
+<p class="text-xs text-blue-200 mt-1">v23.0 · Demonstration workspace</p>
 </div>
 <div class="p-6 space-y-4">
 <div class="flex border-b border-slate-200 -mx-6 px-6">
@@ -183,9 +217,10 @@ button, select, input, textarea { transition: all 0.15s ease; }
 <header class="bg-jez-500 text-white border-b border-jez-700 sticky top-0 z-30 no-print">
 <div class="px-3 sm:px-6 py-3 flex items-center justify-between">
 <div class="flex items-center space-x-3">
+<button id="j-desktop-toggle" type="button" aria-label="Collapse navigation" aria-expanded="true" class="items-center justify-center w-10 h-10 rounded-lg hover:bg-white/10" onclick="const closed=document.getElementById('appContainer').classList.toggle('j-nav-closed');this.setAttribute('aria-expanded',String(!closed));this.setAttribute('aria-label',closed?'Expand navigation':'Collapse navigation')"><i class="fa-solid fa-bars"></i></button>
 <button onclick="toggleMobileSidebar()" class="md:hidden text-white"><i class="fa-solid fa-bars text-lg"></i></button>
 <div class="bg-brand-600 p-2 rounded-lg flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10"><i class="fa-solid fa-chart-line text-sm"></i></div>
-<div class="hidden sm:block"><h1 class="font-bold text-base sm:text-lg">Jeztech School System</h1><p class="text-[10px] text-blue-200">v23.0 · Fully Functional</p></div>
+<div class="hidden sm:block"><h1 class="font-bold text-base sm:text-lg">JEZTECH Exam Analytics</h1><p class="text-[10px] text-blue-200">v23.0 · Demonstration workspace</p></div>
 </div>
 <div class="flex items-center space-x-2 sm:space-x-4 text-xs">
 <div class="hidden lg:flex items-center space-x-2 bg-jez-600 px-3 py-1.5 rounded-lg border border-jez-700"><i class="fa-solid fa-school text-brand-400"></i><span class="font-medium text-white" id="headerSchoolName">Alliance High School</span></div>
@@ -3132,7 +3167,7 @@ function renderAll() {
 
 // ============= INIT =============
 window.addEventListener('DOMContentLoaded', () => {
-  console.log('🎓 Jeztech School System v23.0 (Fully Functional) loaded');
+  console.log('🎓 JEZTECH Exam Analytics v23.0 (Fully Functional) loaded');
   console.log('📊 Students:', DB.students.length, '| Teachers:', DB.teachers.length, '| Users:', DB.users.length);
   document.querySelectorAll('.sidebar-section-content').forEach((sec, i) => {
     if (i > 0) { sec.classList.add('collapsed'); const chev = document.getElementById('chev-' + sec.id); if (chev) chev.classList.add('rotated'); }
