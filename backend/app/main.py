@@ -236,3 +236,5 @@ from . import backups
 from . import analytics_v2
 
 from . import enterprise
+
+from . import results_centre
