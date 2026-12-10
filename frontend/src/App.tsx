@@ -1,19 +1,20 @@
-import{useEffect,useState}from'react';import{GraduationCap,LayoutDashboard,Users,ClipboardList,BrainCircuit,BookOpen,FileText,ChartNoAxesCombined,MessageCircle,Settings,LogOut,Plus,Upload,Download,MonitorPlay}from'lucide-react';
-import InclusiveCentre from './InclusiveCentre';
-import ResultsCentre from './ResultsCentre';
-import EnterpriseCentre from './EnterpriseCentre';
-import WorkspaceHome from './WorkspaceHome';
-import AdvancedAnalytics from './AdvancedAnalytics';
-import AssessmentAnalytics from './AssessmentAnalytics';
-import ExamStudio from './ExamStudio';
-import LearningPortal from './LearningPortal';
-import DemoPreview from './DemoPreview';
-import SubmissionCentre from './SubmissionCentre';
-import SchoolAdmin from './SchoolAdmin';
-import AcademicOffice from './AcademicOffice';
-import VirtualLabs from './VirtualLabs';
+import{useEffect,useState,lazy,Suspense}from'react';import{GraduationCap,LayoutDashboard,Users,ClipboardList,BrainCircuit,BookOpen,FileText,ChartNoAxesCombined,MessageCircle,Settings,LogOut,Plus,Upload,Download,MonitorPlay}from'lucide-react';
+const InclusiveCentre=lazy(()=>import('./InclusiveCentre'));
+const ResultsCentre=lazy(()=>import('./ResultsCentre'));
+const EnterpriseCentre=lazy(()=>import('./EnterpriseCentre'));
+const WorkspaceHome=lazy(()=>import('./WorkspaceHome'));
+const AdvancedAnalytics=lazy(()=>import('./AdvancedAnalytics'));
+const AssessmentAnalytics=lazy(()=>import('./AssessmentAnalytics'));
+const ExamStudio=lazy(()=>import('./ExamStudio'));
+const LearningPortal=lazy(()=>import('./LearningPortal'));
+const DemoPreview=lazy(()=>import('./DemoPreview'));
+const SubmissionCentre=lazy(()=>import('./SubmissionCentre'));
+const SchoolAdmin=lazy(()=>import('./SchoolAdmin'));
+const AcademicOffice=lazy(()=>import('./AcademicOffice'));
+const VirtualLabs=lazy(()=>import('./VirtualLabs'));
 const API=import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '');
-export default function App(){const [demo,setDemo]=useState(false);const [menuOpen,setMenuOpen]=useState(false);const[t,S]=useState(localStorage.getItem('jz_token')||''),[u,U]=useState<any>(null),[p,P]=useState('Dashboard'),[d,D]=useState<any>({}),[err,E]=useState(''),[modal,M]=useState(''),[f,F]=useState<any>({}),[login,L]=useState({email:'',password:''}),[reg,R]=useState({school_name:'Demo School',school_code:'DEMO001',name:'Administrator',email:'admin@example.com',password:'ChangeMe123!',curriculum:'CBC'});const nav=[['Senior School & SNE',GraduationCap],['Academic Office',Users],['Learning Portal',BookOpen],['Virtual Labs',BrainCircuit],['Submission Centre',Upload],['Dashboard',LayoutDashboard],['Learners',Users],['Examinations',ClipboardList],['AI Question Bank',BrainCircuit],['Online Exams',BookOpen],['Assignments',FileText],['Analytics',ChartNoAxesCombined],['Results Centre',ChartNoAxesCombined],['Performance & Interventions',ChartNoAxesCombined],['Parent Communication',MessageCircle],['Settings',Settings],['Full v15 Suite',MonitorPlay]]as any[];
+export default function App(){return <Suspense fallback={<div role="status" aria-live="polite" style={{padding:32,textAlign:'center'}}>Loading JEZTECH workspace…</div>}><Workspace/></Suspense>}
+function Workspace(){const [demo,setDemo]=useState(false);const [menuOpen,setMenuOpen]=useState(false);const[t,S]=useState(localStorage.getItem('jz_token')||''),[u,U]=useState<any>(null),[p,P]=useState('Dashboard'),[d,D]=useState<any>({}),[err,E]=useState(''),[modal,M]=useState(''),[f,F]=useState<any>({}),[login,L]=useState({email:'',password:''}),[reg,R]=useState({school_name:'Demo School',school_code:'DEMO001',name:'Administrator',email:'admin@example.com',password:'ChangeMe123!',curriculum:'CBC'});const nav=[['Senior School & SNE',GraduationCap],['Academic Office',Users],['Learning Portal',BookOpen],['Virtual Labs',BrainCircuit],['Submission Centre',Upload],['Dashboard',LayoutDashboard],['Learners',Users],['Examinations',ClipboardList],['AI Question Bank',BrainCircuit],['Online Exams',BookOpen],['Assignments',FileText],['Analytics',ChartNoAxesCombined],['Results Centre',ChartNoAxesCombined],['Performance & Interventions',ChartNoAxesCombined],['Parent Communication',MessageCircle],['Settings',Settings],['Full v15 Suite',MonitorPlay]]as any[];
 async function api(path:string,opt:any={}){let r=await fetch(API+path,{...opt,headers:{Authorization:'Bearer '+t,...opt.headers,'Content-Type':'application/json'}}),v=await r.json();if(!r.ok)throw Error(v.detail||'API error');return v}
 async function refresh(){try{const identity=await api('/api/v1/me');if(identity.role==='STUDENT'||identity.role==='PARENT'){U(identity);D({});P(identity.role==='PARENT'?'Academic Office':'Learning Portal');return;}let [me,stats,learners,exams,questions,assignments]=await Promise.all(['/api/v1/me','/api/v1/dashboard','/api/v1/learners','/api/v1/exams','/api/v1/questions','/api/v1/assignments'].map(api));U(me);D({stats,learners,exams,questions,assignments})}catch(e:any){E(e.message)}}
 useEffect(()=>{if(t)refresh()},[t]);
