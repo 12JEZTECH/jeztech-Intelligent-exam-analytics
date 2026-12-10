@@ -82,3 +82,77 @@ def goal(x:Goal,d:Session=Depends(dbdep),u=Depends(staff)):
  learner(d,u,x.learner_id)
  from .main import uid
  return save(d,u,"sne_goal",uid(),{**x.model_dump(),"descriptor":SUPPORT[x.support]})
+
+class Profile(BaseModel):
+ learner_id:str
+ track:str
+ accommodations:list[str]=[]
+@app.post("/api/v1/inclusive/profiles")
+def profile(x:Profile,d:Session=Depends(dbdep),u=Depends(staff)):
+ learner(d,u,x.learner_id)
+ if x.track not in ("SNE_ADAPTED","SNE_STAGE_BASED"): raise HTTPException(422,"Invalid track")
+ return save(d,u,"sne_profile",x.learner_id,x.model_dump())
+class Readiness(BaseModel):
+ learner_id:str
+ scores:dict[str,float]
+ preferred_pathway:str=""
+@app.post("/api/v1/inclusive/readiness")
+def readiness(x:Readiness,d:Session=Depends(dbdep),u=Depends(staff)):
+ learner(d,u,x.learner_id)
+ if any(not 0<=v<=100 for v in x.scores.values()): raise HTTPException(422,"Scores must be 0–100")
+ return save(d,u,"senior_readiness",x.learner_id,x.model_dump())
+@app.get("/api/v1/inclusive/recommendations")
+def recommend(learner_id:str,year:int,d:Session=Depends(dbdep),u=Depends(staff)):
+ learner(d,u,learner_id)
+ r=records(d,u,"senior_readiness").filter_by(key=learner_id).first()
+ scores=r.payload["scores"] if r else {}
+ active=[a.payload for a in records(d,u,"senior_alloc") if a.payload["year"]==year and a.payload["status"]=="APPROVED" and a.payload["learner_id"]!=learner_id]
+ caps={a.key:a.payload["capacity"] for a in records(d,u,"senior_capacity")}
+ out=[]
+ for row in records(d,u,"senior_combo"):
+  c=row.payload
+  if not c["verified"]: continue
+  vals=[scores[s] for s in c["electives"] if s in scores]
+  fit=round(sum(vals)/3,2) if len(vals)==3 else None
+  seats=max(0,min(c["capacity"]-sum(a["code"]==c["code"] for a in active),caps.get(c["class_id"],0)-sum(a["class_id"]==c["class_id"] for a in active)))
+  out.append({**c,"fit":fit,"seats":seats,"evidence_count":len(vals)})
+ return sorted(out,key=lambda x:(x["seats"]>0,x["fit"] if x["fit"] is not None else -1),reverse=True)
+class Mark(BaseModel):
+ learner_id:str
+ exam_id:str
+ class_id:str
+ year:int
+ subject:str
+ level:str
+ score:float|None=None
+ maximum:float=100
+ rubric:str|None=None
+ support:int|None=None
+ status:str="PRESENT"
+ note:str=""
+@app.post("/api/v1/inclusive/marks")
+def mark(x:Mark,d:Session=Depends(dbdep),u=Depends(staff)):
+ learner(d,u,x.learner_id)
+ if not d.query(Exam).filter_by(id=x.exam_id,school_id=u.school_id).first(): raise HTTPException(404,"Exam not found")
+ band=dict(LEVELS).get(x.level)
+ if not band: raise HTTPException(422,"Invalid level")
+ if band=="SENIOR_SCHOOL":
+  a=records(d,u,"senior_alloc").filter_by(key=f"{x.learner_id}:{x.year}").first()
+  if not a or a.payload["status"]!="APPROVED" or a.payload["class_id"]!=x.class_id or x.subject not in a.payload["subjects"]: raise HTTPException(422,"Learner not enrolled")
+ else:
+  a=records(d,u,"allocation").filter_by(key=x.learner_id).first()
+  if not a or a.payload["class_id"]!=x.class_id: raise HTTPException(422,"Learner not allocated to class")
+ if x.status not in ("PRESENT","ABSENT","EXEMPT"): raise HTTPException(422,"Invalid status")
+ if x.status=="PRESENT":
+  if band=="SNE_STAGE_BASED":
+   if x.support not in SUPPORT or x.score is not None: raise HTTPException(422,"Use support level only")
+  elif band in ("PRE_PRIMARY","LOWER_PRIMARY"):
+   if x.rubric not in ("EE","ME","AE","BE"): raise HTTPException(422,"Select competency rubric")
+  elif x.score is None or not 0<=x.score<=x.maximum or x.maximum<=0: raise HTTPException(422,"Invalid score")
+ data=x.model_dump()
+ if x.status!="PRESENT": data.update(score=None,support=None,rubric=None)
+ return save(d,u,"inclusive_mark",f"{x.exam_id}:{x.learner_id}:{x.subject}",data)
+@app.get("/api/v1/inclusive/report")
+def report(learner_id:str,year:int,d:Session=Depends(dbdep),u=Depends(staff)):
+ learner(d,u,learner_id)
+ return {"learner_id":learner_id,"year":year,"marks":[r.payload for r in records(d,u,"inclusive_mark") if r.payload["learner_id"]==learner_id and r.payload["year"]==year],"goals":[r.payload for r in records(d,u,"sne_goal") if r.payload["learner_id"]==learner_id],"competitive_rank":None}
