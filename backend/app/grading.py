@@ -30,3 +30,20 @@ def calculate(curriculum:str,x:Score,d:Session=Depends(dbdep),u=Depends(staff)):
     p=d.get(GradePolicy,(u.school_id,curriculum))
     if not p: raise HTTPException(409,"Configure approved school grading boundaries first")
     return next(v for v in p.boundaries if x.percentage>=v["minimum"])
+
+
+# Blueprint defaults are opt-in school policies, not certified national boundaries.
+BLUEPRINT_DEFAULTS = {
+    "CBC": list(zip(["EE1","EE2","ME1","ME2","AE1","AE2","BE1","BE2"], [90,75,58,41,31,21,11,0], range(8,0,-1))),
+    "844": list(zip(["A","A-","B+","B","B-","C+","C","C-","D+","D","D-","E"], [80,75,70,65,60,55,50,45,40,35,30,0], range(12,0,-1))),
+}
+@app.get("/api/v1/grading/{curriculum}/blueprint-defaults")
+def blueprint_defaults(curriculum:str,u=Depends(staff)):
+    if curriculum not in BLUEPRINT_DEFAULTS: raise HTTPException(404,"Unknown curriculum")
+    return {"boundaries":[{"label":label,"minimum":minimum,"points":points} for label,minimum,points in BLUEPRINT_DEFAULTS[curriculum]],"requires_school_approval":True}
+
+@app.post("/api/v1/grading/{curriculum}/apply-blueprint-defaults")
+def apply_blueprint_defaults(curriculum:str,d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN","DOS"))):
+    if curriculum not in BLUEPRINT_DEFAULTS: raise HTTPException(404,"Unknown curriculum")
+    if d.get(GradePolicy,(u.school_id,curriculum)): raise HTTPException(409,"Existing policy preserved; use explicit policy edit")
+    return set_policy(curriculum,Policy(boundaries=[Boundary(label=label,minimum=minimum,points=points) for label,minimum,points in BLUEPRINT_DEFAULTS[curriculum]]),d,u)
