@@ -1,0 +1,11 @@
+[Unit]
+Description=JEZTECH encrypted external backup
+Wants=network-online.target
+After=network-online.target
+[Service]
+Type=oneshot
+User=jeztech-backup
+EnvironmentFile=/etc/jeztech/backup.env
+ExecStart=/bin/bash /opt/jeztech/ops/local-backup.sh
+PrivateTmp=true
+NoNewPrivileges=true
