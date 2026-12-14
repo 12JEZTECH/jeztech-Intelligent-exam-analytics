@@ -94,14 +94,14 @@ def me(u=Depends(current),d:Session=Depends(dbdep)):
 def dashboard(d:Session=Depends(dbdep),u=Depends(current)):
  s=u.school_id; return {"learners":d.query(Learner).filter_by(school_id=s).count(),"exams":d.query(Exam).filter_by(school_id=s).count(),"questions":d.query(Question).filter_by(school_id=s).count(),"assignments":d.query(Assignment).filter_by(school_id=s).count()}
 @app.get("/api/v1/learners")
-def learners(d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN","TEACHER","DOS","PRINCIPAL"))):
+def learners(d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN","TEACHER","DOS","PRINCIPAL","SECRETARY"))):
  return [dict(id=x.id,admission_number=x.admission_number,first_name=x.first_name,last_name=x.last_name,gender=x.gender,guardian_phone=x.guardian_phone) for x in d.query(Learner).filter_by(school_id=u.school_id).all()]
 @app.post("/api/v1/learners")
-def add_learner(x:LearnerIn,d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN","TEACHER"))):
+def add_learner(x:LearnerIn,d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN","TEACHER","SECRETARY"))):
  if d.query(Learner).filter_by(school_id=u.school_id,admission_number=x.admission_number).first(): raise HTTPException(409,"Duplicate admission number")
  y=Learner(school_id=u.school_id,**x.model_dump()); d.add(y); d.commit(); return {"id":y.id}
 @app.post("/api/v1/learners/import")
-async def import_learners(file:UploadFile=File(...),d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN"))):
+async def import_learners(file:UploadFile=File(...),d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN","SECRETARY"))):
  from openpyxl import load_workbook
  raw=await file.read(); nm=(file.filename or "").lower()
  if nm.endswith(".csv"): rows=list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
@@ -186,7 +186,7 @@ def queue(data:dict,d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN"))):
  if ch not in ("SMS","WHATSAPP"): raise HTTPException(400,"Invalid channel")
  m=Message(school_id=u.school_id,channel=ch,recipient=data["recipient"],body=data["body"]); d.add(m); d.commit(); return {"id":m.id,"status":"QUEUED"}
 @app.get("/api/v1/reports/learners.csv")
-def export(d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN","TEACHER","DOS","PRINCIPAL"))):
+def export(d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN","TEACHER","DOS","PRINCIPAL","SECRETARY"))):
  st=io.StringIO(); w=csv.writer(st); w.writerow(["Admission","First name","Last name","Gender","Phone"])
  for x in d.query(Learner).filter_by(school_id=u.school_id): w.writerow([x.admission_number,x.first_name,x.last_name,x.gender,x.guardian_phone])
  return StreamingResponse(iter([st.getvalue()]),media_type="text/csv",headers={"Content-Disposition":"attachment; filename=learners.csv"})
