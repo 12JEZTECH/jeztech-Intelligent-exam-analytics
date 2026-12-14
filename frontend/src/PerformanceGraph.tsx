@@ -1,0 +1,4 @@
+export default function PerformanceGraph({title,items,signed=false}:{title:string,items:{label:string,value:any}[],signed?:boolean}){
+const rows=items.filter(x=>x.value!==null&&x.value!==undefined&&x.value!==''&&Number.isFinite(Number(x.value)));
+return <figure className="performance-graph"><figcaption>{title}</figcaption>{!rows.length?<p>No assessed results available.</p>:rows.map((x,i)=>{const v=Number(x.value);return <div className="graph-row" key={i}><span>{x.label}</span><div className="graph-track" style={signed?{display:'flex',justifyContent:v<0?'flex-end':'flex-start',marginLeft:v<0?'0':'50%',width:'50%'}:{}}><div className={'graph-bar'+(v<0?' negative':'')} style={{width:Math.min(100,Math.abs(v))+'%'}}/></div><strong>{v>0&&signed?'+':''}{v.toFixed(1)}{signed?' pp':'%'}</strong></div>})}</figure>
+}
