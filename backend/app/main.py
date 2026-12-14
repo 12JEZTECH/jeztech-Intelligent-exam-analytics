@@ -242,3 +242,5 @@ from . import results_centre
 from . import inclusive
 
 from . import department_reports
+
+from . import quick_assessment
