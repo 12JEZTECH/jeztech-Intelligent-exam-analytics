@@ -240,3 +240,5 @@ from . import enterprise
 from . import results_centre
 
 from . import inclusive
+
+from . import department_reports
