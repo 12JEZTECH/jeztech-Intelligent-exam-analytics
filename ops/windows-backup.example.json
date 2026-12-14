@@ -1,0 +1,10 @@
+{
+  "driveLetter": "E",
+  "volumeId": "REPLACE_WITH_Get-Volume_UniqueId",
+  "pgDump": "C:\\Program Files\\PostgreSQL\\18\\bin\\pg_dump.exe",
+  "pgRestore": "C:\\Program Files\\PostgreSQL\\18\\bin\\pg_restore.exe",
+  "age": "C:\\ProgramData\\JEZTECH\\age.exe",
+  "recipient": "REPLACE_WITH_AGE_PUBLIC_KEY",
+  "serviceFile": "C:\\ProgramData\\JEZTECH\\pg_service.conf",
+  "passwordFile": "C:\\ProgramData\\JEZTECH\\pgpass.conf"
+}
