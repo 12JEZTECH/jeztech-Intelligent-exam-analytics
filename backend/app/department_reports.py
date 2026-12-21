@@ -1,4 +1,6 @@
 import base64,re,datetime
+from decimal import Decimal
+from pydantic import BaseModel, Field
 from sqlalchemy import String,Text,JSON,ForeignKey,UniqueConstraint
 from sqlalchemy.orm import Mapped,mapped_column
 from .main import app,Base,engine,uid,dbdep,roles,Depends,Session,HTTPException,User,Learner,Exam,School,Message
@@ -27,7 +29,30 @@ class ReportRelease(Base):
  snapshot:Mapped[dict]=mapped_column(JSON)
  approved_by:Mapped[str]=mapped_column(ForeignKey("users.id"))
  released_at:Mapped[str]=mapped_column(String(40))
+class FeeReportBalance(Base):
+ __tablename__="jz_fee_report_balances"
+ exam_id:Mapped[str]=mapped_column(ForeignKey("exams.id"),primary_key=True)
+ learner_id:Mapped[str]=mapped_column(ForeignKey("learners.id"),primary_key=True)
+ data:Mapped[dict]=mapped_column(JSON)
 Base.metadata.create_all(engine)
+class FeeBalanceIn(BaseModel):
+ opening:Decimal=Field(ge=0,le=100000000,decimal_places=2)
+ billed:Decimal=Field(ge=0,le=100000000,decimal_places=2)
+ paid:Decimal=Field(ge=0,le=100000000,decimal_places=2)
+ adjustments:Decimal=Field(ge=-100000000,le=100000000,decimal_places=2)
+ as_of:datetime.date
+@app.put("/api/v2/report-fees/{eid}/{lid}")
+def save_report_fees(eid:str,lid:str,x:FeeBalanceIn,d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN","PRINCIPAL"))):
+ learner(d,u,lid)
+ if not d.query(Exam).filter_by(id=eid,school_id=u.school_id).first():raise HTTPException(404,"Exam not found")
+ v=x.model_dump(mode="json")
+ v.update(balance=str(x.opening+x.billed+x.adjustments-x.paid),currency="KES",updated_by=u.id,updated_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),source="Manual finance statement")
+ row=d.get(FeeReportBalance,(eid,lid))
+ if row:row.data=v
+ else:d.add(FeeReportBalance(exam_id=eid,learner_id=lid,data=v))
+ d.commit()
+ return {"saved":True}
+
 @app.get("/api/v2/departments")
 def departments(d:Session=Depends(dbdep),u=Depends(admin)):
  return [{"id":x.id,"name":x.name,"members":[{"user_id":m.user_id,"responsibility":m.responsibility} for m in d.query(DepartmentMember).filter_by(department_id=x.id)]} for x in d.query(Department).filter_by(school_id=u.school_id)]
@@ -72,13 +97,14 @@ def profile(lid:str,data:dict,d:Session=Depends(dbdep),u=Depends(admin)):
 @app.get("/api/v2/standard-report/{eid}/{lid}")
 def standard(eid:str,lid:str,d:Session=Depends(dbdep),u=Depends(staff)):
  l=learner(d,u,lid);p=d.get(ReportProfile,lid);s=d.get(School,u.school_id)
- return {**card(eid,lid,d,u),"school":s.name,"profile":p.data if p else {"phone":l.guardian_phone,"channel":"NONE"},"released":bool(d.get(ReportRelease,(eid,lid)))}
+ fees=d.get(FeeReportBalance,(eid,lid)) if u.role in ("SCHOOL_ADMIN","PRINCIPAL") else None
+ return {**card(eid,lid,d,u),"fees":fees.data if fees else None,"school":s.name,"profile":p.data if p else {"phone":l.guardian_phone,"channel":"NONE"},"released":bool(d.get(ReportRelease,(eid,lid)))}
 @app.post("/api/v2/report-release/{eid}/{lid}")
 def release(eid:str,lid:str,d:Session=Depends(dbdep),u=Depends(admin)):
  result=standard(eid,lid,d,u)
  if not result["subjects"] or any(x["percentage"] is None for x in result["subjects"]) or not result["policy_configured"]:raise HTTPException(422,"Complete assessed marks and grading policy required")
  if result["released"]:return {"status":"ALREADY_RELEASED"}
- p=result.pop("profile");result.pop("released")
+ p=result.pop("profile");result.pop("released");result.pop("fees",None)
  d.add(ReportRelease(exam_id=eid,learner_id=lid,snapshot=result,approved_by=u.id,released_at=datetime.datetime.now(datetime.timezone.utc).isoformat()))
  channels=["SMS","WHATSAPP"] if p.get("channel")=="BOTH" else [p.get("channel")]
  count=0
