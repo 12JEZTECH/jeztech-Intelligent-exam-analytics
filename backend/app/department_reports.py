@@ -1,4 +1,5 @@
 import base64,re,datetime
+import os,json,urllib.request,urllib.parse
 from decimal import Decimal
 from pydantic import BaseModel, Field
 from sqlalchemy import String,Text,JSON,ForeignKey,UniqueConstraint
@@ -97,14 +98,32 @@ def profile(lid:str,data:dict,d:Session=Depends(dbdep),u=Depends(admin)):
 @app.get("/api/v2/standard-report/{eid}/{lid}")
 def standard(eid:str,lid:str,d:Session=Depends(dbdep),u=Depends(staff)):
  l=learner(d,u,lid);p=d.get(ReportProfile,lid);s=d.get(School,u.school_id)
- fees=d.get(FeeReportBalance,(eid,lid)) if u.role in ("SCHOOL_ADMIN","PRINCIPAL") else None
- return {**card(eid,lid,d,u),"fees":fees.data if fees else None,"school":s.name,"profile":p.data if p else {"phone":l.guardian_phone,"channel":"NONE"},"released":bool(d.get(ReportRelease,(eid,lid)))}
+ fees=None
+ fee_status="RESTRICTED"
+ if u.role in ("SCHOOL_ADMIN","PRINCIPAL"):
+  fee_status="UNAVAILABLE"
+  try:
+   mapping=json.loads(os.environ.get("FINANCE_INSTITUTION_MAP","{}")).get(str(s.code))
+   base=os.environ.get("FINANCE_API_URL","")
+   if mapping and base.startswith("https://"):
+    url=base.rstrip("/")+"/api/integration/learner-fees?"+urllib.parse.urlencode({"institution":mapping["institution"],"admission":l.admission_number})
+    req=urllib.request.Request(url,headers={"Authorization":"Bearer "+mapping["token"],"Accept":"application/json"})
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+     def redirect_request(self,*args,**kwargs):return None
+    with urllib.request.build_opener(NoRedirect()).open(req,timeout=5) as response:
+     v=json.loads(response.read(32768))
+    if v["institution"]==mapping["institution"] and v["admission"]==l.admission_number and v["currency"]=="KES":
+     if all(Decimal(str(v[k])).is_finite() for k in ("opening","billed","paid","adjustments","balance")):
+      fees=v;fee_status="VERIFIED"
+  except Exception:
+   pass
+ return {**card(eid,lid,d,u),"fees":fees,"fee_status":fee_status,"school":s.name,"profile":p.data if p else {"phone":l.guardian_phone,"channel":"NONE"},"released":bool(d.get(ReportRelease,(eid,lid)))}
 @app.post("/api/v2/report-release/{eid}/{lid}")
 def release(eid:str,lid:str,d:Session=Depends(dbdep),u=Depends(admin)):
  result=standard(eid,lid,d,u)
  if not result["subjects"] or any(x["percentage"] is None for x in result["subjects"]) or not result["policy_configured"]:raise HTTPException(422,"Complete assessed marks and grading policy required")
  if result["released"]:return {"status":"ALREADY_RELEASED"}
- p=result.pop("profile");result.pop("released");result.pop("fees",None)
+ p=result.pop("profile");result.pop("released");result.pop("fees",None);result.pop("fee_status",None)
  d.add(ReportRelease(exam_id=eid,learner_id=lid,snapshot=result,approved_by=u.id,released_at=datetime.datetime.now(datetime.timezone.utc).isoformat()))
  channels=["SMS","WHATSAPP"] if p.get("channel")=="BOTH" else [p.get("channel")]
  count=0
