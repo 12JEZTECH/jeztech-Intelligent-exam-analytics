@@ -72,7 +72,11 @@ def register(x:Register,d:Session=Depends(dbdep)):
  return {"access_token":make_token(u),"user":{"name":u.name,"role":u.role}}
 @app.post("/api/v1/auth/token")
 def login(x:Login,d:Session=Depends(dbdep)):
- u=d.query(User).filter_by(email=x.email).first()
+ u=d.query(User).filter_by(email=x.email.strip()).first()
+ if not u:
+  from sqlalchemy import func
+  matches=d.query(User).filter(func.lower(User.email)==x.email.strip().lower()).limit(2).all()
+  u=matches[0] if len(matches)==1 else None
  if not u or not pwd.verify(x.password,u.password_hash): raise HTTPException(401,"Incorrect login")
  return {"access_token":make_token(u),"user":{"name":u.name,"role":u.role}}
 @app.get("/api/v1/users")
