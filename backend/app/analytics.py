@@ -26,8 +26,10 @@ def exam_for(d,u,eid):
     if not e: raise HTTPException(404,"Exam not found")
     return e
 @app.post("/api/v1/analytics/{eid}/marks")
-def save_marks(eid:str, rows:list[MarkIn], d:Session=Depends(dbdep),u=Depends(staff)):
+def save_marks(eid:str, rows:list[MarkIn], d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN","DOS","PRINCIPAL"))):
     e=exam_for(d,u,eid)
+    from .exam_workflow import Allocation
+    if d.query(Allocation).filter_by(school_id=u.school_id,exam_id=eid).first(): raise HTTPException(409,"Use allocated examination workflow for marks entry")
     if e.status!="DRAFT": raise HTTPException(409,"Exam is locked")
     if not rows or len(rows)>5000: raise HTTPException(400,"Supply 1–5000 marks")
     for x in rows:
