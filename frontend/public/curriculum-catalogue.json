@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "status": "catalogue-only; official grading policies require validation",
+  "countries": [
+    {
+      "code": "KE",
+      "name": "Kenya",
+      "profiles": [
+        "CBC/CBE",
+        "8-4-4"
+      ]
+    },
+    {
+      "code": "UG",
+      "name": "Uganda",
+      "profiles": [
+        "National curriculum",
+        "UNEB"
+      ]
+    },
+    {
+      "code": "TZ",
+      "name": "Tanzania",
+      "profiles": [
+        "National curriculum",
+        "NECTA"
+      ]
+    },
+    {
+      "code": "RW",
+      "name": "Rwanda",
+      "profiles": [
+        "Competency-based curriculum"
+      ]
+    },
+    {
+      "code": "ET",
+      "name": "Ethiopia",
+      "profiles": [
+        "National curriculum"
+      ]
+    },
+    {
+      "code": "SS",
+      "name": "South Sudan",
+      "profiles": [
+        "National curriculum"
+      ]
+    },
+    {
+      "code": "NG",
+      "name": "Nigeria",
+      "profiles": [
+        "WAEC",
+        "NECO"
+      ]
+    },
+    {
+      "code": "GH",
+      "name": "Ghana",
+      "profiles": [
+        "BECE",
+        "WASSCE"
+      ]
+    },
+    {
+      "code": "ZA",
+      "name": "South Africa",
+      "profiles": [
+        "CAPS",
+        "NSC"
+      ]
+    },
+    {
+      "code": "GB",
+      "name": "United Kingdom",
+      "profiles": [
+        "GCSE",
+        "A-Level"
+      ]
+    },
+    {
+      "code": "US",
+      "name": "United States",
+      "profiles": [
+        "State curriculum",
+        "AP"
+      ]
+    },
+    {
+      "code": "IN",
+      "name": "India",
+      "profiles": [
+        "CBSE",
+        "CISCE",
+        "State boards"
+      ]
+    },
+    {
+      "code": "INT",
+      "name": "International",
+      "profiles": [
+        "Cambridge",
+        "IB"
+      ]
+    }
+  ]
+}
