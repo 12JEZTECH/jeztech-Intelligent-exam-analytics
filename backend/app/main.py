@@ -119,7 +119,7 @@ async def import_learners(file:UploadFile=File(...),d:Session=Depends(dbdep),u=D
 def exams(d:Session=Depends(dbdep),u=Depends(current)): return [dict(id=x.id,title=x.title,curriculum=x.curriculum,duration=x.duration,status=x.status) for x in d.query(Exam).filter_by(school_id=u.school_id).all()]
 @app.post("/api/v1/exams")
 def add_exam(x:ExamIn,d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN","TEACHER"))):
- y=Exam(school_id=u.school_id,**x.model_dump()); d.add(y); d.commit(); return {"id":y.id}
+ y=Exam(school_id=u.school_id,**x.model_dump()); d.add(y); d.flush(); d.add(academic_years.ExamYear(exam_id=y.id,school_id=u.school_id,year=academic_years.current_year())); d.commit(); return {"id":y.id}
 @app.get("/api/v1/questions")
 def questions(d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN","TEACHER","DOS","PRINCIPAL"))): return [dict(id=q.id,prompt=q.prompt,kind=q.kind,subject=q.subject,curriculum=q.curriculum,marks=q.marks,approved=q.approved) for q in d.query(Question).filter_by(school_id=u.school_id).all()]
 @app.post("/api/v1/questions")
@@ -234,3 +234,5 @@ from . import report_cards
 from . import backups
 
 from . import exam_workflow
+
+from . import academic_years
