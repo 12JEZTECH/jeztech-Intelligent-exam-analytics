@@ -49,7 +49,9 @@ def deadline(eid:str,x:Deadline,d:Session=Depends(dbdep),u=Depends(manager)):
     w.closes=x.closes.astimezone(timezone.utc).isoformat();d.commit();return {"saved":True}
 @app.post("/api/v1/exam-workflow/allocations")
 def assign(x:Assign,d:Session=Depends(dbdep),u=Depends(manager)):
-    exam_for(d,u,x.exam_id)
+    e=exam_for(d,u,x.exam_id)
+    c=d.query(AcademicClass).filter_by(id=x.class_id,school_id=u.school_id).first()
+    if not c or c.curriculum!=e.curriculum:raise HTTPException(422,"Exam and class curricula must match")
     if not d.query(User).filter_by(id=x.teacher_id,school_id=u.school_id,role="TEACHER").first() or not d.query(AcademicClass).filter_by(id=x.class_id,school_id=u.school_id).first():raise HTTPException(404,"Teacher or class not found")
     roster=[r.payload["learner_id"] for r in d.query(AcademicRecord).filter_by(school_id=u.school_id,kind="allocation") if r.payload.get("class_id")==x.class_id]
     if not roster:raise HTTPException(422,"Allocate learners to this class first")
@@ -111,3 +113,35 @@ def save_draft(aid:str,rows:list[Score],d:Session=Depends(dbdep),u=Depends(roles
     if any(not math.isfinite(r.score) for r in rows):raise HTTPException(422,"Invalid score")
     a.state={**a.state,"draft":{r.learner_id:r.score for r in rows},"draft_saved_at":now().isoformat()}
     d.commit();return {"saved":len(rows)}
+
+@app.get("/api/v1/exam-workflow/class-results/{eid}")
+def class_results(eid:str,d:Session=Depends(dbdep),u=Depends(manager)):
+    e=exam_for(d,u,eid)
+    aa=d.query(Allocation).filter_by(school_id=u.school_id,exam_id=eid).all()
+    if not aa or any(not a.state.get("submitted_at") or a.state.get("decision")!="APPROVED" for a in aa):raise HTTPException(409,"All allocations must be approved")
+    learners={l.id:l for l in d.query(Learner).filter_by(school_id=u.school_id)}
+    marks={(m.learner_id,m.subject):m for m in d.query(SubjectMark).filter_by(school_id=u.school_id,exam_id=eid)}
+    groups=[]
+    for cid in sorted({a.class_id for a in aa}):
+        c=d.query(AcademicClass).filter_by(id=cid,school_id=u.school_id).first()
+        if not c:continue
+        allocations=[a for a in aa if a.class_id==cid]
+        subjects=sorted({a.subject for a in allocations})
+        rows=[]
+        for lid in sorted({lid for a in allocations for lid in a.roster}):
+            l=learners.get(lid)
+            if not l:continue
+            scores={}
+            for a in allocations:
+                m=marks.get((lid,a.subject))
+                if lid in a.roster and m and m.status=="ASSESSED" and m.score is not None and m.maximum>0:scores[a.subject]=round(100*m.score/m.maximum,2)
+            mean=round(sum(scores.values())/len(subjects),2) if len(scores)==len(subjects) and subjects else None
+            rows.append({"id":lid,"name":l.first_name+" "+l.last_name,"admission":l.admission_number,"scores":scores,"mean":mean,"rank":None})
+        rows.sort(key=lambda r:(r["mean"] is None,-(r["mean"] or 0),r["admission"]))
+        last=None;rank=0
+        for i,r in enumerate(rows,1):
+            if r["mean"] is None:continue
+            if r["mean"]!=last:rank=i;last=r["mean"]
+            r["rank"]=rank
+        groups.append({"class_id":cid,"class_name":c.name,"curriculum":c.curriculum,"subjects":subjects,"learners":rows})
+    return {"exam":e.title,"classes":groups}
