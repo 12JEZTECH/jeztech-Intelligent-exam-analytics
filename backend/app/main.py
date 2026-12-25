@@ -55,7 +55,7 @@ def roles(*allowed):
 app=FastAPI(title="JEZTECH Academic Intelligence",version="1.0.0")
 app.add_middleware(CORSMiddleware,allow_origins=os.getenv("CORS_ORIGINS","http://localhost:5173").split(","),allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
 class Register(BaseModel):
- school_name:str; school_code:str; name:str; email:str; password:str=Field(min_length=10); curriculum:str="CBC"
+ school_name:str=Field(min_length=2,max_length=200); school_code:str=""; name:str=Field(min_length=2,max_length=200); email:str=Field(max_length=200); password:str=Field(min_length=10,max_length=72); curriculum:str="CBC"; levels:list[str]=Field(default_factory=list,max_length=5)
 class Login(BaseModel): email:str; password:str
 class UserCreate(BaseModel): name:str=Field(min_length=2,max_length=200); email:str; password:str=Field(min_length=10,max_length=72); role:str="TEACHER"
 class LearnerIn(BaseModel): admission_number:str; first_name:str; last_name:str=""; gender:str=""; guardian_phone:str=""
@@ -66,9 +66,23 @@ class QuestionIn(BaseModel):
 def health(): return {"status":"ok"}
 @app.post("/api/v1/auth/register")
 def register(x:Register,d:Session=Depends(dbdep)):
- if os.getenv("APP_ENV")=="production" and d.query(User).count()>0: raise HTTPException(403,"Initial administrator already provisioned; contact your platform administrator.")
- if d.query(User).filter_by(email=x.email).first(): raise HTTPException(409,"Email exists")
- s=School(name=x.school_name,code=x.school_code); d.add(s); d.flush(); u=User(school_id=s.id,name=x.name,email=x.email,password_hash=pwd.hash(x.password),role="SCHOOL_ADMIN"); d.add(u); d.commit()
+ from sqlalchemy import func
+ from sqlalchemy.exc import IntegrityError
+ levels={"LOWER":("CBC",range(1,4)),"UPPER":("CBC",range(4,7)),"JUNIOR":("CBC",range(7,10)),"SENIOR":("CBC",range(10,13)),"OUTGOING":("844",[4])}
+ selected=list(dict.fromkeys(x.levels))
+ if not selected or any(l not in levels for l in selected):raise HTTPException(422,"Select valid education levels")
+ email=x.email.strip().lower()
+ if email.count("@")!=1 or not all(email.split("@")) or len(x.password.encode())>72:raise HTTPException(422,"Invalid email or password")
+ if d.query(User).filter(func.lower(User.email)==email).first():raise HTTPException(409,"Email exists")
+ try:
+  s=School(name=x.school_name.strip(),code="JZ-"+uuid.uuid4().hex[:16].upper());d.add(s);d.flush()
+  u=User(school_id=s.id,name=x.name.strip(),email=email,password_hash=pwd.hash(x.password),role="SCHOOL_ADMIN");d.add(u)
+  for l in selected:
+   curriculum,grades=levels[l]
+   for grade in grades:d.add(AcademicClass(school_id=s.id,name=("Form " if curriculum=="844" else "Grade ")+str(grade),curriculum=curriculum))
+  d.commit()
+ except IntegrityError:
+  d.rollback();raise HTTPException(409,"Account or institution already exists")
  return {"access_token":make_token(u),"user":{"name":u.name,"role":u.role}}
 @app.post("/api/v1/auth/token")
 def login(x:Login,d:Session=Depends(dbdep)):
