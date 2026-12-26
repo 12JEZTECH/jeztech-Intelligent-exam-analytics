@@ -197,6 +197,7 @@ def add_assignment(data:dict,d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_AD
 @app.post("/api/v1/communications/queue")
 def queue(data:dict,d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN"))):
  ch=data.get("channel","SMS").upper()
+ if ch=="WHATSAPP": raise HTTPException(422,"Use consent-gated WhatsApp report notification endpoint")
  if ch not in ("SMS","WHATSAPP"): raise HTTPException(400,"Invalid channel")
  m=Message(school_id=u.school_id,channel=ch,recipient=data["recipient"],body=data["body"]); d.add(m); d.commit(); return {"id":m.id,"status":"QUEUED"}
 @app.get("/api/v1/reports/learners.csv")
@@ -250,3 +251,5 @@ from . import backups
 from . import exam_workflow
 
 from . import academic_years
+
+from . import whatsapp
