@@ -12,11 +12,15 @@ def card(eid:str,lid:str,d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN"
     p=d.get(GradePolicy,(u.school_id,e.curriculum))
     rows=[]
     for m in d.query(SubjectMark).filter_by(school_id=u.school_id,exam_id=eid,learner_id=lid):
-        percent=round(100*m.score/m.maximum,2) if m.status=="ASSESSED" else None
+        percent=round(100*m.score/m.maximum,2) if m.status=="ASSESSED" and m.score is not None and m.maximum>0 else None
         grade=next((b for b in p.boundaries if percent>=b["minimum"]),None) if p and percent is not None else None
         rows.append({"subject":m.subject,"percentage":percent,"grade":grade["label"] if grade else None,"points":grade["points"] if grade else None,"status":m.status})
     scores=[r["percentage"] for r in rows if r["percentage"] is not None]
-    return {"learner":l.first_name+" "+l.last_name,"admission":l.admission_number,"exam":e.title,"status":e.status,"subjects":rows,"mean":round(sum(scores)/len(scores),2) if scores else None,"policy_configured":bool(p)}
+    from .academic_years import ExamYear
+    from sqlalchemy import func
+    history=d.query(Exam.id,Exam.title,ExamYear.year,func.avg(100.0*SubjectMark.score/SubjectMark.maximum),func.count(SubjectMark.id)).join(SubjectMark,SubjectMark.exam_id==Exam.id).join(ExamYear,ExamYear.exam_id==Exam.id).filter(Exam.school_id==u.school_id,ExamYear.school_id==u.school_id,SubjectMark.school_id==u.school_id,SubjectMark.learner_id==lid,Exam.curriculum==e.curriculum,Exam.status=="PUBLISHED",SubjectMark.status=="ASSESSED",SubjectMark.score.isnot(None),SubjectMark.maximum>0).group_by(Exam.id,Exam.title,ExamYear.year).order_by(ExamYear.year,Exam.title).all()
+    trend=[{"exam":title,"year":year,"mean":round(float(mean),2),"subjects":count} for _,title,year,mean,count in history]
+    return {"trend":trend,"learner":l.first_name+" "+l.last_name,"admission":l.admission_number,"exam":e.title,"status":e.status,"subjects":rows,"mean":round(sum(scores)/len(scores),2) if scores else None,"policy_configured":bool(p)}
 @app.get("/api/v1/report-cards/parent/exams/list")
 def parent_exams(d:Session=Depends(dbdep),u=Depends(roles("PARENT"))):
     return [{"id":e.id,"title":e.title} for e in d.query(Exam).filter_by(school_id=u.school_id,status="PUBLISHED")]
