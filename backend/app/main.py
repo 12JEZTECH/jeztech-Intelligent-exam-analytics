@@ -86,7 +86,7 @@ def register(x:Register,d:Session=Depends(dbdep)):
  return {"access_token":make_token(u),"user":{"name":u.name,"role":u.role}}
 @app.post("/api/v1/auth/token")
 def login(x:Login,d:Session=Depends(dbdep)):
- u=d.query(User).filter_by(email=x.email).first()
+ u=d.query(User).filter_by(email=x.email.strip().lower()).first() or d.query(User).filter_by(email=x.email).first()
  if not u or not pwd.verify(x.password,u.password_hash): raise HTTPException(401,"Incorrect login")
  return {"access_token":make_token(u),"user":{"name":u.name,"role":u.role}}
 @app.get("/api/v1/users")
@@ -103,7 +103,7 @@ def create_user(x:UserCreate,d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_AD
  return {"id":item.id,"name":item.name,"email":item.email,"role":item.role}
 @app.get("/api/v1/me")
 def me(u=Depends(current),d:Session=Depends(dbdep)):
- s=d.get(School,u.school_id); return {"id":u.id,"school_id":u.school_id,"school_name":s.name if s else "", "name":u.name,"role":u.role}
+ s=d.get(School,u.school_id); return {"id":u.id,"school_id":u.school_id,"school_name":s.name if s else "", "school_code":s.code if s else "", "name":u.name,"role":u.role}
 @app.get("/api/v1/dashboard")
 def dashboard(d:Session=Depends(dbdep),u=Depends(current)):
  s=u.school_id; return {"learners":d.query(Learner).filter_by(school_id=s).count(),"exams":d.query(Exam).filter_by(school_id=s).count(),"questions":d.query(Question).filter_by(school_id=s).count(),"assignments":d.query(Assignment).filter_by(school_id=s).count()}
@@ -253,3 +253,5 @@ from . import exam_workflow
 from . import academic_years
 
 from . import whatsapp
+
+from . import invitations
