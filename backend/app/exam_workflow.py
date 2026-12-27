@@ -75,8 +75,8 @@ def roster(aid:str,d:Session=Depends(dbdep),u=Depends(staff)):
     return [{"id":l.id,"admission":l.admission_number,"name":l.first_name+" "+l.last_name,"maximum":a.state.get("draft_maximum",{}).get(l.id,marks[l.id].maximum if l.id in marks else 100),"score":a.state.get("draft",{}).get(l.id,marks[l.id].score if l.id in marks and marks[l.id].score is not None else None)} for l in d.query(Learner).filter(Learner.school_id==u.school_id,Learner.id.in_(a.roster))]
 class Score(BaseModel):
     learner_id:str
-    score:float=Field(ge=0,le=10000)
-    maximum:float=Field(default=100,gt=0,le=10000)
+    score:float=Field(ge=0)
+    maximum:float=Field(default=100,gt=0)
 @app.post("/api/v1/exam-workflow/allocations/{aid}/submit")
 def submit(aid:str,rows:list[Score],d:Session=Depends(dbdep),u=Depends(roles("TEACHER","DOS"))):
     a=allocation(d,u,aid);w=window(d,u,a.exam_id)
