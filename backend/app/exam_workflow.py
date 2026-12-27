@@ -66,28 +66,29 @@ def allocations(d:Session=Depends(dbdep),u=Depends(staff)):
     out=[]
     for a in q:
         w=d.get(Window,a.exam_id);t=d.get(User,a.teacher_id);c=d.get(AcademicClass,a.class_id);e=d.get(Exam,a.exam_id)
-        out.append({"id":a.id,"exam_id":a.exam_id,"exam":e.title,"subject":a.subject,"teacher":t.name,"class_name":c.name,"closes":w.closes if w else None,"server_time":now().isoformat(),"locked":locked(w),**{k:v for k,v in a.state.items() if k!="draft"}})
+        out.append({"id":a.id,"exam_id":a.exam_id,"exam":e.title,"subject":a.subject,"teacher":t.name,"class_name":c.name,"closes":w.closes if w else None,"server_time":now().isoformat(),"locked":locked(w),**{k:v for k,v in a.state.items() if k not in ("draft","draft_maximum")}})
     return out
 @app.get("/api/v1/exam-workflow/allocations/{aid}/roster")
 def roster(aid:str,d:Session=Depends(dbdep),u=Depends(staff)):
     a=allocation(d,u,aid)
     marks={m.learner_id:m for m in d.query(SubjectMark).filter_by(school_id=u.school_id,exam_id=a.exam_id,subject=a.subject)}
-    return [{"id":l.id,"admission":l.admission_number,"name":l.first_name+" "+l.last_name,"score":a.state.get("draft",{}).get(l.id,100*marks[l.id].score/marks[l.id].maximum if l.id in marks and marks[l.id].score is not None else None)} for l in d.query(Learner).filter(Learner.school_id==u.school_id,Learner.id.in_(a.roster))]
+    return [{"id":l.id,"admission":l.admission_number,"name":l.first_name+" "+l.last_name,"maximum":a.state.get("draft_maximum",{}).get(l.id,marks[l.id].maximum if l.id in marks else 100),"score":a.state.get("draft",{}).get(l.id,marks[l.id].score if l.id in marks and marks[l.id].score is not None else None)} for l in d.query(Learner).filter(Learner.school_id==u.school_id,Learner.id.in_(a.roster))]
 class Score(BaseModel):
     learner_id:str
-    score:float=Field(ge=0,le=100)
+    score:float=Field(ge=0,le=10000)
+    maximum:float=Field(default=100,gt=0,le=10000)
 @app.post("/api/v1/exam-workflow/allocations/{aid}/submit")
-def submit(aid:str,rows:list[Score],d:Session=Depends(dbdep),u=Depends(roles("TEACHER"))):
+def submit(aid:str,rows:list[Score],d:Session=Depends(dbdep),u=Depends(roles("TEACHER","DOS"))):
     a=allocation(d,u,aid);w=window(d,u,a.exam_id)
-    if locked(w) or a.state.get("submitted_at"):raise HTTPException(409,"Submission locked")
+    if exam_for(d,u,a.exam_id).status!="DRAFT" or locked(w) or a.state.get("submitted_at"):raise HTTPException(409,"Submission locked")
     if len(rows)!=len(a.roster) or {r.learner_id for r in rows}!=set(a.roster):raise HTTPException(422,"Complete allocated roster required")
     for r in rows:
-        if not math.isfinite(r.score):raise HTTPException(422,"Invalid score")
+        if not math.isfinite(r.score) or not math.isfinite(r.maximum) or r.score>r.maximum:raise HTTPException(422,"Invalid score")
         m=d.query(SubjectMark).filter_by(school_id=u.school_id,exam_id=a.exam_id,learner_id=r.learner_id,subject=a.subject).first()
         if not m:m=SubjectMark(school_id=u.school_id,exam_id=a.exam_id,learner_id=r.learner_id,subject=a.subject);d.add(m)
-        m.score=r.score;m.maximum=100;m.status="ASSESSED"
+        m.score=r.score;m.maximum=r.maximum;m.status="ASSESSED"
     if locked(w):raise HTTPException(409,"Deadline elapsed")
-    a.state={**{k:v for k,v in a.state.items() if k!="draft"},"submitted_at":now().isoformat(),"decision":None};d.commit();return {"submitted":True}
+    a.state={**{k:v for k,v in a.state.items() if k!="draft"},"submitted_at":now().isoformat(),"submitted_by":u.id,"decision":None};d.commit();return {"submitted":True}
 class Review(BaseModel):
     decision:str
     rating:int=Field(ge=1,le=5)
@@ -106,12 +107,12 @@ def ranking(eid:str,d:Session=Depends(dbdep),u=Depends(manager)):
     return analytics(eid,d,u)
 
 @app.put("/api/v1/exam-workflow/allocations/{aid}/draft")
-def save_draft(aid:str,rows:list[Score],d:Session=Depends(dbdep),u=Depends(roles("TEACHER"))):
+def save_draft(aid:str,rows:list[Score],d:Session=Depends(dbdep),u=Depends(roles("TEACHER","DOS"))):
     a=allocation(d,u,aid);w=window(d,u,a.exam_id)
-    if locked(w) or a.state.get("submitted_at"):raise HTTPException(409,"Submission locked")
+    if exam_for(d,u,a.exam_id).status!="DRAFT" or locked(w) or a.state.get("submitted_at"):raise HTTPException(409,"Submission locked")
     if len(rows)>len(a.roster) or len({r.learner_id for r in rows})!=len(rows) or not {r.learner_id for r in rows}.issubset(set(a.roster)):raise HTTPException(422,"Invalid allocated roster")
-    if any(not math.isfinite(r.score) for r in rows):raise HTTPException(422,"Invalid score")
-    a.state={**a.state,"draft":{r.learner_id:r.score for r in rows},"draft_saved_at":now().isoformat()}
+    if any(not math.isfinite(r.score) or not math.isfinite(r.maximum) or r.score>r.maximum for r in rows):raise HTTPException(422,"Invalid score")
+    a.state={**a.state,"draft":{**a.state.get("draft",{}),**{r.learner_id:r.score for r in rows}},"draft_maximum":{**a.state.get("draft_maximum",{}),**{r.learner_id:r.maximum for r in rows}},"draft_actor":u.id,"draft_saved_at":now().isoformat()}
     d.commit();return {"saved":len(rows)}
 
 @app.get("/api/v1/exam-workflow/class-results/{eid}")
