@@ -23,6 +23,8 @@ class Exam(Base):
  __tablename__="exams"; id:Mapped[str]=mapped_column(String(36),primary_key=True,default=uid); school_id:Mapped[str]=mapped_column(ForeignKey("schools.id")); title:Mapped[str]=mapped_column(String(200)); curriculum:Mapped[str]=mapped_column(String(10)); duration:Mapped[float]=mapped_column(Float,default=60); status:Mapped[str]=mapped_column(String(20),default="DRAFT")
 class Question(Base):
  __tablename__="questions"; id:Mapped[str]=mapped_column(String(36),primary_key=True,default=uid); school_id:Mapped[str]=mapped_column(ForeignKey("schools.id"),index=True); curriculum:Mapped[str]=mapped_column(String(10)); subject:Mapped[str]=mapped_column(String(120)); topic:Mapped[str]=mapped_column(String(200),default=""); kind:Mapped[str]=mapped_column(String(30)); prompt:Mapped[str]=mapped_column(Text); options:Mapped[list]=mapped_column(JSON,nullable=True); answer_key:Mapped[dict]=mapped_column(JSON,nullable=True); marks:Mapped[float]=mapped_column(Float,default=1); approved:Mapped[bool]=mapped_column(Boolean,default=False)
+class SpeedTest(Base):
+ __tablename__="jz_speed_tests"; exam_id:Mapped[str]=mapped_column(ForeignKey("exams.id"),primary_key=True)
 class ExamQuestion(Base):
  __tablename__="exam_questions"; id:Mapped[str]=mapped_column(String(36),primary_key=True,default=uid); exam_id:Mapped[str]=mapped_column(ForeignKey("exams.id")); question_id:Mapped[str]=mapped_column(ForeignKey("questions.id"))
 class Attempt(Base):
@@ -59,7 +61,7 @@ class Register(BaseModel):
 class Login(BaseModel): email:str; password:str
 class UserCreate(BaseModel): name:str=Field(min_length=2,max_length=200); email:str; password:str=Field(min_length=10,max_length=72); role:str="TEACHER"
 class LearnerIn(BaseModel): admission_number:str; first_name:str; last_name:str=""; gender:str=""; guardian_phone:str=""
-class ExamIn(BaseModel): title:str; curriculum:str; duration:int=Field(60,ge=1,le=360)
+class ExamIn(BaseModel): category:str="MAIN"; title:str; curriculum:str; duration:int=Field(60,ge=1,le=360)
 class QuestionIn(BaseModel):
  curriculum:str; subject:str; topic:str=""; kind:str="MCQ"; prompt:str; options:list|None=None; answer_key:dict|None=None; marks:float=Field(1,gt=0)
 @app.get("/health")
@@ -130,10 +132,15 @@ async def import_learners(file:UploadFile=File(...),d:Session=Depends(dbdep),u=D
   d.add(Learner(school_id=u.school_id,admission_number=a,first_name=n,last_name=str(r.get("last_name","") or ""))); good+=1
  d.commit(); return {"created":good,"failed":len(errs),"errors":errs[:100]}
 @app.get("/api/v1/exams")
-def exams(d:Session=Depends(dbdep),u=Depends(current)): return [dict(id=x.id,title=x.title,curriculum=x.curriculum,duration=x.duration,status=x.status) for x in d.query(Exam).filter_by(school_id=u.school_id).all()]
+def exams(d:Session=Depends(dbdep),u=Depends(current)):
+ speed={x.exam_id for x in d.query(SpeedTest).join(Exam,Exam.id==SpeedTest.exam_id).filter(Exam.school_id==u.school_id)}
+ return [dict(id=x.id,title=x.title,curriculum=x.curriculum,duration=x.duration,status=x.status,category="SPEED" if x.id in speed else "MAIN") for x in d.query(Exam).filter_by(school_id=u.school_id).all()]
 @app.post("/api/v1/exams")
-def add_exam(x:ExamIn,d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN","TEACHER"))):
- y=Exam(school_id=u.school_id,**x.model_dump()); d.add(y); d.flush(); d.add(academic_years.ExamYear(exam_id=y.id,school_id=u.school_id,year=academic_years.current_year())); d.commit(); return {"id":y.id}
+def add_exam(x:ExamIn,d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN","TEACHER","DOS"))):
+ if x.category not in ("MAIN","SPEED"):raise HTTPException(422,"Invalid examination category")
+ y=Exam(school_id=u.school_id,**x.model_dump(exclude={"category"})); d.add(y); d.flush();
+ if x.category=="SPEED":d.add(SpeedTest(exam_id=y.id))
+ d.add(academic_years.ExamYear(exam_id=y.id,school_id=u.school_id,year=academic_years.current_year())); d.commit(); return {"id":y.id}
 @app.get("/api/v1/questions")
 def questions(d:Session=Depends(dbdep),u=Depends(roles("SCHOOL_ADMIN","TEACHER","DOS","PRINCIPAL"))): return [dict(id=q.id,prompt=q.prompt,kind=q.kind,subject=q.subject,curriculum=q.curriculum,marks=q.marks,approved=q.approved) for q in d.query(Question).filter_by(school_id=u.school_id).all()]
 @app.post("/api/v1/questions")
