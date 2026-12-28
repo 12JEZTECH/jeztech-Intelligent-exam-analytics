@@ -1,4 +1,4 @@
-from .main import app,Base,engine,dbdep,roles,Depends,HTTPException,Session,Mapped,mapped_column,String,JSON,uid,User,Learner,AcademicClass,Exam,BaseModel,Field
+from .main import app,Base,engine,dbdep,roles,Depends,HTTPException,Session,Mapped,mapped_column,String,JSON,uid,User,Learner,AcademicClass,Exam,SpeedTest,BaseModel,Field
 from .academic_management import AcademicRecord
 from .analytics import SubjectMark,exam_for
 from sqlalchemy import UniqueConstraint
@@ -66,7 +66,7 @@ def allocations(d:Session=Depends(dbdep),u=Depends(staff)):
     out=[]
     for a in q:
         w=d.get(Window,a.exam_id);t=d.get(User,a.teacher_id);c=d.get(AcademicClass,a.class_id);e=d.get(Exam,a.exam_id)
-        out.append({"id":a.id,"exam_id":a.exam_id,"exam":e.title,"subject":a.subject,"teacher":t.name,"class_name":c.name,"closes":w.closes if w else None,"server_time":now().isoformat(),"locked":locked(w),**{k:v for k,v in a.state.items() if k not in ("draft","draft_maximum")}})
+        out.append({"id":a.id,"exam_id":a.exam_id,"exam":e.title,"category":"SPEED" if d.get(SpeedTest,a.exam_id) else "MAIN","subject":a.subject,"teacher":t.name,"class_name":c.name,"closes":w.closes if w else None,"server_time":now().isoformat(),"locked":locked(w),**{k:v for k,v in a.state.items() if k not in ("draft","draft_maximum")}})
     return out
 @app.get("/api/v1/exam-workflow/allocations/{aid}/roster")
 def roster(aid:str,d:Session=Depends(dbdep),u=Depends(staff)):
@@ -145,4 +145,4 @@ def class_results(eid:str,d:Session=Depends(dbdep),u=Depends(manager)):
             if r["mean"]!=last:rank=i;last=r["mean"]
             r["rank"]=rank
         groups.append({"class_id":cid,"class_name":c.name,"curriculum":c.curriculum,"subjects":subjects,"learners":rows})
-    return {"exam":e.title,"classes":groups}
+    return {"exam":e.title,"category":"SPEED" if d.get(SpeedTest,e.id) else "MAIN","classes":groups}
