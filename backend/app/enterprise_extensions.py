@@ -67,3 +67,36 @@ def xlsx(aid:str,file:UploadFile=File(...),d:Session=Depends(dbdep),u=Depends(ro
         except Exception:raise HTTPException(422,f"Invalid or duplicate row {i}")
         seen.add(adm);result.append({"learner_id":roster[adm][0],"score":score,"maximum":maximum})
     return {"rows":result,"preview":True}
+
+from fastapi.responses import StreamingResponse
+from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Table,TableStyle,PageBreak
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib import colors
+from xml.sax.saxutils import escape
+@app.get("/api/v1/extensions/reports/{eid}/{cid}/pdf")
+def bulk_reports(eid:str,cid:str,d:Session=Depends(dbdep),u=Depends(manager)):
+    e=exam_for(d,u,eid)
+    c=d.query(AcademicClass).filter_by(id=cid,school_id=u.school_id).first()
+    if not c or e.status!="PUBLISHED":raise HTTPException(409,"Select a class and published exam")
+    allocations=d.query(Allocation).filter_by(school_id=u.school_id,exam_id=eid,class_id=cid).all()
+    ids=set(i for a in allocations for i in a.roster)
+    if not ids or len(ids)>500:raise HTTPException(422,"No historical roster or class exceeds 500 learners")
+    learners=d.query(Learner).filter(Learner.school_id==u.school_id,Learner.id.in_(ids)).order_by(Learner.admission_number).all()
+    marks=defaultdict(list)
+    for m in d.query(SubjectMark).filter(SubjectMark.school_id==u.school_id,SubjectMark.exam_id==eid,SubjectMark.learner_id.in_(ids)):marks[m.learner_id].append(m)
+    policy=d.get(GradePolicy,(u.school_id,e.curriculum))
+    styles=getSampleStyleSheet();story=[]
+    for l in learners:
+        if story:story.append(PageBreak())
+        story.extend([Paragraph("JEZTECH Academic Report",styles["Title"]),Paragraph(escape(e.title+" — "+c.name),styles["Heading2"]),Paragraph(escape(l.first_name+" "+l.last_name+" | "+l.admission_number),styles["Normal"]),Spacer(1,16)])
+        rows=[["Subject","Raw","Maximum","Percent","Grade"]];scores=[]
+        for m in sorted(marks[l.id],key=lambda m:m.subject):
+            p=100*m.score/m.maximum if m.status=="ASSESSED" and m.score is not None and m.maximum>0 else None
+            grade=next((b["label"] for b in policy.boundaries if p>=b["minimum"]),"—") if policy and p is not None else "—"
+            if p is not None:scores.append(p)
+            rows.append([Paragraph(escape(m.subject),styles["Normal"]),str(m.score) if p is not None else m.status,str(m.maximum),f"{p:.2f}" if p is not None else "—",grade])
+        t=Table(rows,colWidths=[190,85,65,65,60],repeatRows=1);t.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#e2e8f0")),("GRID",(0,0),(-1,-1),0.4,colors.grey),("VALIGN",(0,0),(-1,-1),"TOP")]))
+        story.extend([t,Spacer(1,12),Paragraph("Mean: "+(f"{sum(scores)/len(scores):.2f}%" if scores else "Not assessed"),styles["Normal"])])
+        if not policy:story.append(Paragraph("Grading policy not configured.",styles["Normal"]))
+    output=BytesIO();SimpleDocTemplate(output).build(story);output.seek(0)
+    return StreamingResponse(output,media_type="application/pdf",headers={"Content-Disposition":"attachment; filename=class-reports.pdf","Cache-Control":"no-store"})
