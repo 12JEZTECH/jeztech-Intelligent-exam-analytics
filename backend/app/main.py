@@ -262,3 +262,5 @@ from . import academic_years
 from . import whatsapp
 
 from . import invitations
+
+from . import enterprise_extensions
